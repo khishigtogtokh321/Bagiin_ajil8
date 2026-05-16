@@ -1,0 +1,90 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Hospital {
+  id               Int      @id @default(autoincrement())
+  name             String
+  address          String
+  district         String?
+  province         String?
+  city             String   @default("Ulaanbaатар")
+  phone            String?
+  rating           Float    @default(0)
+  acceptsInsurance Boolean  @default(false) @map("accepts_insurance")
+  latitude         Float
+  longitude        Float
+  type             String?
+  logo             String?
+  hours            String?
+  services         String[] @default([])
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  doctors Doctor[]
+
+  @@index([name])
+  @@index([district])
+  @@index([province])
+  @@index([latitude, longitude])
+  @@map("hospitals")
+}
+
+model Doctor {
+  id              Int      @id @default(autoincrement())
+  hospitalId      Int      @map("hospital_id")
+  fullName        String   @map("full_name")
+  specialty       String
+  experienceYears Int      @default(0) @map("experience_years")
+  rating          Float    @default(0)
+  consultationFee Int      @default(0) @map("consultation_fee")
+  imageUrl        String?  @map("image_url")
+  bio             String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  hospital  Hospital         @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  schedules DoctorSchedule[]
+
+  @@index([fullName])
+  @@index([specialty])
+  @@index([consultationFee])
+  @@index([rating])
+  @@map("doctors")
+}
+
+model DoctorSchedule {
+  id        Int      @id @default(autoincrement())
+  doctorId  Int      @map("doctor_id")
+  date      DateTime @db.Date
+  startTime String   @map("start_time")
+  endTime   String   @map("end_time")
+  status    String   @default("AVAILABLE")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, date])
+  @@index([status])
+  @@map("doctor_schedules")
+}
+
+model SearchLog {
+  id          Int      @id @default(autoincrement())
+  userId      String?  @map("user_id")
+  keyword     String?
+  filters     Json?
+  searchType  String?  @map("search_type")
+  requestTime DateTime @default(now()) @map("request_time")
+  resultCount Int      @default(0) @map("result_count")
+  ipAddress   String?  @map("ip_address")
+
+  @@index([requestTime])
+  @@index([keyword])
+  @@map("search_logs")
+}

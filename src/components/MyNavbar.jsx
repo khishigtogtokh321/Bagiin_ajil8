@@ -2,12 +2,15 @@ import { useState, useEffect } from "react";
 import { Navbar, Nav, Container } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import ashidLogo from "../assets/ASHID-LOGO.png";
-import { FiX, FiChevronDown } from "react-icons/fi";
+import { FiX } from "react-icons/fi";
 import { motion, AnimatePresence } from "framer-motion";
+import { useAuthStore } from "../store/AuthStore";
+import { FiLogOut, FiUser } from "react-icons/fi";
 
 export default function MyNavbar() {
   const [scrolled, setScrolled] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { isAuthenticated, user, logout } = useAuthStore();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -52,17 +55,31 @@ export default function MyNavbar() {
           <Nav className="mx-auto text-center py-2 py-lg-0">
             <Nav.Link as={Link} to="/" className="px-lg-3 fw-medium">Нүүр хуудас</Nav.Link>
             <Nav.Link as={Link} to="/" className="px-lg-3 fw-medium">Бидний тухай</Nav.Link>
-            <Nav.Link as={Link} to="/emch-songoh" className="px-lg-3 fw-medium">Цаг авах</Nav.Link>
+            <Nav.Link as={Link} to="/booking" className="px-lg-3 fw-medium">Цаг авах</Nav.Link>
           </Nav>
 
           {/* 🔹 Desktop Actions */}
           <div className="d-flex flex-row align-items-center gap-3 mt-lg-0">
-            <Nav.Link as={Link} to="/login" className="btn-nav-login">
-              Нэвтрэх
-            </Nav.Link>
-            <Nav.Link as={Link} to="/register" className="btn-nav-register">
-              Бүртгүүлэх
-            </Nav.Link>
+            {isAuthenticated ? (
+              <>
+                <div className="d-flex align-items-center gap-2 text-secondary fw-medium px-2">
+                  <FiUser size={18} />
+                  <span>{user?.name}</span>
+                </div>
+                <button onClick={logout} className="btn-nav-login d-flex align-items-center gap-2 border-0 bg-transparent text-danger">
+                  <FiLogOut /> Гарах
+                </button>
+              </>
+            ) : (
+              <>
+                <Nav.Link as={Link} to="/login" className="btn-nav-login">
+                  Нэвтрэх
+                </Nav.Link>
+                <Nav.Link as={Link} to="/register" className="btn-nav-register">
+                  Бүртгүүлэх
+                </Nav.Link>
+              </>
+            )}
           </div>
         </Navbar.Collapse>
 
@@ -98,16 +115,30 @@ export default function MyNavbar() {
                     <Nav className="flex-column gap-3 mb-4">
                       <Nav.Link as={Link} to="/" className="sidebar-nav-link" onClick={() => setIsMenuOpen(false)}>Нүүр хуудас</Nav.Link>
                       <Nav.Link as={Link} to="/" className="sidebar-nav-link" onClick={() => setIsMenuOpen(false)}>Бидний тухай</Nav.Link>
-                      <Nav.Link as={Link} to="/emch-songoh" className="sidebar-nav-link" onClick={() => setIsMenuOpen(false)}>Цаг авах</Nav.Link>
+                      <Nav.Link as={Link} to="/booking" className="sidebar-nav-link" onClick={() => setIsMenuOpen(false)}>Цаг авах</Nav.Link>
                     </Nav>
 
                     <div className="d-flex flex-column gap-3">
-                      <Link to="/login" className="btn-sidebar-login" onClick={() => setIsMenuOpen(false)}>
-                        Нэвтрэх
-                      </Link>
-                      <Link to="/register" className="btn-sidebar-register" onClick={() => setIsMenuOpen(false)}>
-                        Бүртгүүлэх
-                      </Link>
+                      {isAuthenticated ? (
+                        <>
+                          <div className="d-flex align-items-center gap-2 text-secondary fw-medium p-3 bg-light rounded-3 mb-2">
+                            <FiUser size={20} className="text-primary" />
+                            <span className="fs-5">{user?.name}</span>
+                          </div>
+                          <button onClick={() => { logout(); setIsMenuOpen(false); }} className="btn-sidebar-login d-flex align-items-center justify-content-center gap-2 text-danger border-danger">
+                            <FiLogOut /> Гарах
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <Link to="/login" className="btn-sidebar-login" onClick={() => setIsMenuOpen(false)}>
+                            Нэвтрэх
+                          </Link>
+                          <Link to="/register" className="btn-sidebar-register" onClick={() => setIsMenuOpen(false)}>
+                            Бүртгүүлэх
+                          </Link>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -119,3 +150,4 @@ export default function MyNavbar() {
     </Navbar>
   );
 }
+

@@ -8,11 +8,8 @@
  */
 
 import { ClinicProfile, BranchSelector, DoctorSelector, BookingDetails } from '../components/booking';
-import { useBookingStore } from '../store/BookingStore';
 
 export default function BookingPage() {
-    const { selectedBranch } = useBookingStore();
-
     return (
         <div className="min-h-screen bg-gray-50 pb-20">
             {/* Clinic Profile Section */}

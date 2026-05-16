@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { GoogleMap, useJsApiLoader, Marker, InfoWindow } from "@react-google-maps/api";
-import { FiX, FiMapPin, FiNavigation, FiSearch, FiLayers, FiCompass, FiPhone, FiClock, FiInfo, FiChevronRight, FiStar } from "react-icons/fi";
+import { GoogleMap, useJsApiLoader, Marker } from "@react-google-maps/api";
+import { FiX, FiMapPin, FiNavigation, FiSearch, FiPhone, FiClock } from "react-icons/fi";
 import { motion, AnimatePresence } from "framer-motion";
-import { hospitals } from "../data/hospitals";
 import { useNavigate } from "react-router-dom";
+import { getMapHospitals } from "../api/search";
 
 // 🍏 Apple Maps Aesthetic Styling (Clean, minimalist, high contrast labels)
 const appleMapStyles = [
@@ -62,10 +62,13 @@ const MapDiscoveryModal = ({ isOpen, onClose }) => {
     const [searchQuery, setSearchQuery] = useState("");
     const [showSearchAreaBtn, setShowSearchAreaBtn] = useState(false);
     const [userLocation, setUserLocation] = useState(null);
+    const [hospitals, setHospitals] = useState([]);
+    const [isHospitalsLoading, setIsHospitalsLoading] = useState(false);
+    const [mapError, setMapError] = useState(null);
 
     const { isLoaded } = useJsApiLoader({
         id: "google-map-script",
-        googleMapsApiKey: "", // Dev mode
+        googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
     });
 
     useEffect(() => {
@@ -77,6 +80,60 @@ const MapDiscoveryModal = ({ isOpen, onClose }) => {
     const onMapLoad = (mapInstance) => {
         setMap(mapInstance);
     };
+
+    const getMapBoundsParams = useCallback(() => {
+        if (!map) return {};
+
+        const bounds = map.getBounds();
+        if (!bounds) return {};
+
+        const northEast = bounds.getNorthEast();
+        const southWest = bounds.getSouthWest();
+
+        return {
+            north: northEast.lat(),
+            east: northEast.lng(),
+            south: southWest.lat(),
+            west: southWest.lng(),
+        };
+    }, [map]);
+
+    const loadHospitals = useCallback(async ({ includeBounds = false, location = userLocation, signal } = {}) => {
+        setIsHospitalsLoading(true);
+        setMapError(null);
+
+        try {
+            const params = {
+                q: searchQuery,
+                limit: 75,
+                ...(includeBounds ? getMapBoundsParams() : {}),
+                ...(location ? { lat: location.lat, lng: location.lng, radiusKm: 10 } : {}),
+            };
+            const data = await getMapHospitals(params, signal);
+            setHospitals(data.items);
+            setShowSearchAreaBtn(false);
+        } catch (error) {
+            if (error.name === 'AbortError') return;
+            setHospitals([]);
+            setMapError(error);
+        } finally {
+            if (!signal?.aborted) setIsHospitalsLoading(false);
+        }
+    }, [getMapBoundsParams, searchQuery, userLocation]);
+
+    useEffect(() => {
+        if (!isOpen || !isLoaded) return undefined;
+
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+            loadHospitals({ signal: controller.signal });
+        }, 250);
+
+        return () => {
+            window.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [isOpen, isLoaded, loadHospitals]);
 
     const handleMarkerClick = (hospital) => {
         setSelectedHospital(hospital);
@@ -95,6 +152,7 @@ const MapDiscoveryModal = ({ isOpen, onClose }) => {
                         lng: position.coords.longitude,
                     };
                     setUserLocation(pos);
+                    loadHospitals({ location: pos });
                     if (map) {
                         map.panTo(pos);
                         map.setZoom(15);
@@ -158,6 +216,24 @@ const MapDiscoveryModal = ({ isOpen, onClose }) => {
                         onClick={() => setSelectedHospital(null)}
                     >
 
+                        {showSearchAreaBtn && (
+                            <div className="absolute top-24 left-1/2 -translate-x-1/2 z-[1000]">
+                                <button
+                                    type="button"
+                                    onClick={() => loadHospitals({ includeBounds: true })}
+                                    className="px-4 py-2 rounded-full bg-white text-gray-900 text-sm font-semibold shadow-lg border border-gray-100"
+                                >
+                                    Search this area
+                                </button>
+                            </div>
+                        )}
+
+                        {(isHospitalsLoading || mapError) && (
+                            <div className="absolute top-36 left-1/2 -translate-x-1/2 z-[1000] px-4 py-2 rounded-full bg-white/90 text-gray-500 text-xs font-semibold shadow-sm">
+                                {isHospitalsLoading ? 'Loading hospitals...' : 'Map search unavailable'}
+                            </div>
+                        )}
+
                         {/* 🍏 My Location FAB (Circular Pin Style) */}
                         <div className="absolute bottom-10 right-4 z-[1000] w-14 h-14 rounded-full overflow-hidden shadow-sm bg-white/90 backdrop-blur-2xl">
                             <button
@@ -181,23 +257,21 @@ const MapDiscoveryModal = ({ isOpen, onClose }) => {
                             />
                         )}
 
-                        {hospitals
-                            .filter(h => h.name.toLowerCase().includes(searchQuery.toLowerCase()))
-                            .map((hospital) => (
-                                <Marker
-                                    key={hospital.id}
-                                    position={hospital.geo}
-                                    onClick={() => handleMarkerClick(hospital)}
-                                    icon={{
-                                        path: window.google?.maps?.SymbolPath?.CIRCLE,
-                                        fillColor: "#007AFF", // Apple Blue
-                                        fillOpacity: 1,
-                                        strokeWeight: 3,
-                                        strokeColor: "#FFFFFF",
-                                        scale: 10,
-                                    }}
-                                />
-                            ))}
+                        {hospitals.map((hospital) => (
+                            <Marker
+                                key={hospital.id}
+                                position={hospital.geo}
+                                onClick={() => handleMarkerClick(hospital)}
+                                icon={{
+                                    path: window.google?.maps?.SymbolPath?.CIRCLE,
+                                    fillColor: "#007AFF", // Apple Blue
+                                    fillOpacity: 1,
+                                    strokeWeight: 3,
+                                    strokeColor: "#FFFFFF",
+                                    scale: 10,
+                                }}
+                            />
+                        ))}
                     </GoogleMap>
                 ) : (
                     <div className="flex flex-col items-center justify-center h-full gap-4">

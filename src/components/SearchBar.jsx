@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from "react";
-import { FaMapMarkerAlt, FaLocationArrow } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
-import { FiSearch, FiX, FiFilter, FiMapPin } from "react-icons/fi";
+import { FiSearch, FiX, FiFilter } from "react-icons/fi";
 import { motion, AnimatePresence } from "framer-motion";
-import Button from "./ui/Button";
 import Input from "./ui/Input";
 import MapDiscoveryModal from "./MapDiscoveryModal";
+import { searchProviders } from "../api/search";
 
 const aimags = [
   "Архангай", "Баян-Өлгий", "Баянхонгор", "Булган", "Говь-Алтай",
@@ -14,52 +13,80 @@ const aimags = [
   "Сэлэнгэ", "Төв", "Увс", "Ховд", "Хөвсгөл", "Хэнтий"
 ];
 
-const mockResults = [
-  { id: 1, name: "Интермед Эмнэлэг", logo: "🏥", city: "Улаанбаатар", district: "Хан-Уул" },
-  { id: 2, name: "Грандмед Эмнэлэг", logo: "🏛️", city: "Улаанбаатар", district: "Хан-Уул" },
-  { id: 3, name: "Сонгдо Эмнэлэг", logo: "🏥", city: "Улаанбаатар", district: "Чингэлтэй" },
-  { id: 4, name: "Архангай Нэгдсэн Эмнэлэг", logo: "🏥", city: "Орон нутаг", province: "Архангай" },
-  { id: 5, name: "Баян-Өлгий Оношилгоо Төв", logo: "🏛️", city: "Орон нутаг", province: "Баян-Өлгий" },
-  { id: 6, name: "Баянхонгор Сувилал", logo: "🌿", city: "Орон нутаг", province: "Баянхонгор" },
-  { id: 7, name: "Булган Төв Эмнэлэг", logo: "🏥", city: "Орон нутаг", province: "Булган" },
-  { id: 8, name: "Говь-Алтай Нэгдсэн Эмнэлэг", logo: "🩹", city: "Орон нутаг", province: "Говь-Алтай" },
-  { id: 9, name: "Говьсүмбэр Эмнэлэг", logo: "🏠", city: "Орон нутаг", province: "Говьсүмбэр" },
-  { id: 10, name: "Дархан Нэгдсэн Эмнэлэг", logo: "🏥", city: "Орон нутаг", province: "Дархан-Уул" },
-  { id: 11, name: "Дорнод Бүсийн Төв", logo: "🏛️", city: "Орон нутаг", province: "Дорнод" },
-  { id: 12, name: "Дорноговь Оношилгоо", logo: "🔬", city: "Орон нутаг", province: "Дорноговь" },
-  { id: 13, name: "Дундговь Эмнэлэг", logo: "🏥", city: "Орон нутаг", province: "Дундговь" },
-  { id: 14, name: "Завхан Төв Эмнэлэг", logo: "🏛️", city: "Орон нутаг", province: "Завхан" },
-  { id: 15, name: "Орхон Медипас Эмнэлэг", logo: "🥼", city: "Орон нутаг", province: "Орхон" },
-  { id: 16, name: "Өвөрхангай Нэгдсэн", logo: "🏥", city: "Орон нутаг", province: "Өвөрхангай" },
-  { id: 17, name: "Өмнөговь Тавантолгой Эмнэлэг", logo: "🏗️", city: "Орон нутаг", province: "Өмнөговь" },
-  { id: 18, name: "Сүхбаатар Аймгийн Эмнэлэг", logo: "🏙️", city: "Орон нутаг", province: "Сүхбаатар" },
-  { id: 19, name: "Сэлэнгэ Нэгдсэн Эмнэлэг", logo: "🏥", city: "Орон нутаг", province: "Сэлэнгэ" },
-  { id: 20, name: "Төв Аймгийн Оношилгоо", logo: "🔬", city: "Орон нутаг", province: "Төв" },
-  { id: 21, name: "Увс Баруун Тур Эмнэлэг", logo: "🏥", city: "Орон нутаг", province: "Увс" },
-  { id: 22, name: "Ховд Бүсийн Төв Эмнэлэг", logo: "🏛️", city: "Орон нутаг", province: "Ховд" },
-  { id: 23, name: "Хөвсгөл Далай Эмнэлэг", logo: "🌊", city: "Орон нутаг", province: "Хөвсгөл" },
-  { id: 24, name: "Хэнтий Хаан Эмнэлэг", logo: "👑", city: "Орон нутаг", province: "Хэнтий" },
-  { id: 25, name: "Улсын Нэгдүгээр Төв Эмнэлэг", logo: "🏥", city: "Улаанбаатар", district: "Сүхбаатар" },
-];
-
-const categories = [
-  {
-    title: "Түгээмэл мэргэжлүүд",
-    items: ["Өрхийн эмч", "Эх барих эмэгтэйчүүдийн эмч", "Арьс судлаач", "Шүдний эмч", "Чих хамар хоолой", "Нүдний эмч", "Сэтгэцийн эмч"]
-  },
-  {
-    title: "Бусад мэргэжлүүд",
-    items: ["Бариа засалч", "Харшлын эмч", "Сонсголын эмч", "Зүрхний эмч", "Зүрх цээжний мэс засалч", "Нугасны эмч", "Гэдэсний мэс засалч", "Шүдний эмч", "Арьс судлаач", "Хоол зүйч"]
-  }
-];
-
 import { createPortal } from "react-dom";
+
+const toApiScope = (filterType) => {
+  if (filterType === 'city') return 'city';
+  if (filterType === 'locality' || filterType === 'others') return 'locality';
+  return 'all';
+};
+
+const toBookingHospital = (item) => item?.hospital || item;
+
+const getResultLocation = (item) => {
+  if (item.kind === 'doctor') {
+    return [item.specialty, item.hospital?.name].filter(Boolean).join(' - ');
+  }
+
+  return item.city === 'Улаанбаатар'
+    ? [item.city, item.district].filter(Boolean).join(', ')
+    : item.province || item.city || item.address;
+};
+
+const ResultLogo = ({ item }) => {
+  if (item.image || item.imageUrl) {
+    return (
+      <img
+        src={item.image || item.imageUrl}
+        alt=""
+        className="w-full h-full object-cover rounded-xl"
+      />
+    );
+  }
+
+  return <>{item.logo || '🏥'}</>;
+};
+
+const useSearchResults = ({ isOpen, query, filterType }) => {
+  const [state, setState] = useState({ items: [], isLoading: false, error: null });
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setState((prev) => ({ ...prev, isLoading: true, error: null }));
+
+      try {
+        const data = await searchProviders({
+          q: query,
+          scope: toApiScope(filterType),
+          type: 'all',
+          pageSize: 24,
+        }, controller.signal);
+
+        setState({ items: data.items, isLoading: false, error: null });
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+        setState({ items: [], isLoading: false, error });
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, query, filterType]);
+
+  return state;
+};
 
 const MobileSearchOverlay = ({ isOpen, onClose, query, setQuery }) => {
   const navigate = useNavigate();
   const [filterType, setFilterType] = useState('all'); // 'all', 'city', 'locality'
   const [selectedAimag, setSelectedAimag] = useState("Бүх аймаг");
   const [showAimagDropdown, setShowAimagDropdown] = useState(false);
+  const { items: results, isLoading, error } = useSearchResults({ isOpen, query, filterType });
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -81,12 +108,7 @@ const MobileSearchOverlay = ({ isOpen, onClose, query, setQuery }) => {
     }
   };
 
-  const itemVariants = {
-    hidden: { opacity: 0, y: 15 },
-    visible: { opacity: 1, y: 0 }
-  };
-
-  return createPortal(
+    return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -182,29 +204,27 @@ const MobileSearchOverlay = ({ isOpen, onClose, query, setQuery }) => {
         className="hospital-list-container no-scrollbar"
       >
         <div className="flex flex-col">
-          {mockResults
-            .filter(item => {
-              const matchesQuery = item.name.toLowerCase().includes(query.toLowerCase());
-              if (filterType === 'all') return matchesQuery;
-              if (filterType === 'city') return matchesQuery && item.city === 'Улаанбаатар';
-              if (filterType === 'locality') {
-                if (selectedAimag === "Бүх аймаг") return matchesQuery && item.city === 'Орон нутаг';
-                return matchesQuery && item.province === selectedAimag;
-              }
-              return matchesQuery;
-            })
-            .map((item) => (
+          {isLoading && (
+            <div className="py-6 text-center text-gray-400 font-medium">Searching...</div>
+          )}
+          {error && !isLoading && (
+            <div className="py-6 text-center text-gray-400 font-medium">Search service unavailable</div>
+          )}
+          {!isLoading && !error && results.length === 0 && (
+            <div className="py-6 text-center text-gray-400 font-medium">No results found</div>
+          )}
+          {!isLoading && !error && results.map((item) => (
               <button
-                key={item.id}
+                key={`${item.kind}-${item.id}`}
                 onClick={() => {
                   setQuery("");
-                  navigate("/booking", { state: { hospital: item } });
+                  navigate("/booking", { state: { hospital: toBookingHospital(item), result: item } });
                   onClose();
                 }}
                 className="hospital-list-item"
               >
                 <div className="hospital-item-logo-box">
-                  {item.logo}
+                  <ResultLogo item={item} />
                 </div>
 
                 <div className="hospital-item-info">
@@ -212,7 +232,7 @@ const MobileSearchOverlay = ({ isOpen, onClose, query, setQuery }) => {
                     {item.name}
                   </div>
                   <div className="hospital-item-meta">
-                    {item.city === 'Улаанбаатар' ? `${item.city}, ${item.district}` : `${item.province}`}
+                    {getResultLocation(item)}
                   </div>
                 </div>
               </button>
@@ -227,6 +247,7 @@ const MobileSearchOverlay = ({ isOpen, onClose, query, setQuery }) => {
 const PremiumSearchOverlay = ({ isOpen, onClose, query, setQuery }) => {
   const navigate = useNavigate();
   const [filterType, setFilterType] = useState('all'); // 'all', 'city', 'locality'
+  const { items: results, isLoading, error } = useSearchResults({ isOpen, query, filterType });
 
   useEffect(() => {
     if (isOpen) document.body.style.overflow = "hidden";
@@ -248,14 +269,6 @@ const PremiumSearchOverlay = ({ isOpen, onClose, query, setQuery }) => {
     hidden: { opacity: 0, y: 5 },
     visible: { opacity: 1, y: 0 }
   };
-
-  const filteredItems = mockResults.filter(item => {
-    const matchesQuery = item.name.toLowerCase().includes(query.toLowerCase());
-    if (filterType === 'all') return matchesQuery;
-    if (filterType === 'city') return matchesQuery && item.city === 'Улаанбаатар';
-    if (filterType === 'locality') return matchesQuery && item.city === 'Орон нутаг';
-    return matchesQuery;
-  });
 
   return createPortal(
     <div className="search-premium-overlay" onClick={onClose}>
@@ -312,31 +325,37 @@ const PremiumSearchOverlay = ({ isOpen, onClose, query, setQuery }) => {
             {query.length > 0 ? 'Хайлтын үр дүн' : 'Онцлох эмнэлгүүд'}
           </motion.div> */}
 
-          {filteredItems.length > 0 ? (
+          {isLoading && (
+            <div className="py-10 text-center text-gray-400 font-medium">Searching...</div>
+          )}
+          {error && !isLoading && (
+            <div className="py-10 text-center text-gray-400 font-medium">Search service unavailable</div>
+          )}
+          {!isLoading && !error && results.length > 0 ? (
             <div className="search-popular-grid">
-              {filteredItems.slice(0, 10).map((item) => (
+              {results.slice(0, 10).map((item) => (
                 <motion.div
-                  key={item.id}
+                  key={`${item.kind}-${item.id}`}
                   variants={itemVariants}
                   onClick={() => {
-                    navigate("/booking", { state: { hospital: item } });
+                    navigate("/booking", { state: { hospital: toBookingHospital(item), result: item } });
                     onClose();
                   }}
                   className="search-popular-card"
                 >
-                  <div className="search-popular-logo">{item.logo}</div>
+                  <div className="search-popular-logo"><ResultLogo item={item} /></div>
                   <div>
                     <div className="search-popular-name">{item.name}</div>
-                    <div className="search-popular-type">{item.city === 'Улаанбаатар' ? `${item.city}, ${item.district}` : `${item.province}`}</div>
+                    <div className="search-popular-type">{getResultLocation(item)}</div>
                   </div>
                 </motion.div>
               ))}
             </div>
-          ) : (
+          ) : !isLoading && !error ? (
             <div className="py-10 text-center text-gray-400 font-medium">
               Ийм эмнэлэг олдсонгүй
             </div>
-          )}
+          ) : null}
         </div>
       </motion.div>
     </div>,
@@ -352,7 +371,11 @@ export default function SearchBar() {
   const [showMapModal, setShowMapModal] = useState(false);
 
   const handleSearch = () => {
-    alert(`Хайлт: ${query}, Байршил: ${location}`);
+    if (window.innerWidth < 768) {
+      setShowMobileOverlay(true);
+    } else {
+      setShowPremiumOverlay(true);
+    }
   };
 
   return (
@@ -373,7 +396,7 @@ export default function SearchBar() {
                   setShowPremiumOverlay(true);
                 }
               }}
-              readOnly={window.innerWidth >= 0} // Always open overlay for unified feel
+              readOnly // Always open overlay for unified feel
               className="search-main-input border-0 shadow-none ps-0 cursor-pointer"
               containerClassName="mb-0 w-100"
               style={{ fontSize: "1rem" }}
@@ -437,3 +460,4 @@ export default function SearchBar() {
     </>
   );
 }
+

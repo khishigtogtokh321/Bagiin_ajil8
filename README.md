@@ -10,6 +10,9 @@ npm ci
 
 # Start the dev server (default port 5173)
 npm run dev
+
+# Start the backend API (default port 4000)
+npm run dev:api
 ```
 
 Open http://localhost:5173.
@@ -28,6 +31,15 @@ npm run preview
 
 # Lint source files
 npm run lint
+
+# Generate Prisma client
+npm run prisma:generate
+
+# Create/apply local PostgreSQL migration
+npm run prisma:migrate -- --name init_search
+
+# Seed hospitals, doctors, and schedules
+npm run prisma:seed
 ```
 
 ## Environment Variables (VITE_*)
@@ -37,7 +49,11 @@ Vite only exposes variables prefixed with `VITE_` to your client code. Create a 
 ```bash
 # .env.local
 VITE_API_BASE_URL=https://api.example.com
+VITE_SEARCH_API_BASE_URL=http://localhost:4000
+VITE_GOOGLE_MAPS_API_KEY=your-google-maps-key
 VITE_GOOGLE_CLIENT_ID=your-client-id
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/appointment_search?schema=public
+REDIS_URL=redis://localhost:6379
 ```
 
 Use in code as `import.meta.env.VITE_API_BASE_URL`.

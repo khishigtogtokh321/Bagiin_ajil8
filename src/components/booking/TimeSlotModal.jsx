@@ -1,7 +1,74 @@
-import React, { useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FiX } from 'react-icons/fi';
+import React, { useRef, useEffect, useState } from 'react';
+import { motion as Motion, AnimatePresence } from 'framer-motion';
+import { FiX, FiLoader } from 'react-icons/fi';
 import { useBookingStore } from '../../store/BookingStore';
+import { formatApiDate, getDoctorFreeTimeSlots } from '../../api/appointments';
+
+const MONTH_SHORT_NAMES = {
+    jan: 0,
+    feb: 1,
+    mar: 2,
+    apr: 3,
+    may: 4,
+    jun: 5,
+    jul: 6,
+    aug: 7,
+    sep: 8,
+    oct: 9,
+    nov: 10,
+    dec: 11,
+};
+
+const normalizeSelectedDate = (dateValue) => {
+    if (dateValue instanceof Date && !Number.isNaN(dateValue.getTime())) {
+        return formatApiDate(dateValue);
+    }
+
+    if (typeof dateValue !== 'string' || !dateValue.trim()) {
+        return formatApiDate(new Date());
+    }
+
+    const value = dateValue.trim();
+    const isoMatch = value.match(/\d{4}-\d{2}-\d{2}/);
+    if (isoMatch) {
+        return isoMatch[0];
+    }
+
+    const monthDayMatch = value.match(/\b([A-Za-z]{3,})\s+(\d{1,2})\b/);
+    if (monthDayMatch) {
+        const month = MONTH_SHORT_NAMES[monthDayMatch[1].slice(0, 3).toLowerCase()];
+        const day = Number(monthDayMatch[2]);
+
+        if (month !== undefined && Number.isInteger(day)) {
+            const date = new Date();
+            date.setMonth(month, day);
+            return formatApiDate(date);
+        }
+    }
+
+    const mongolianMonthDayMatch = value.match(/(\d{1,2})-р сарын (\d{1,2})/);
+    if (mongolianMonthDayMatch) {
+        const month = Number(mongolianMonthDayMatch[1]);
+        const day = Number(mongolianMonthDayMatch[2]);
+
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            const date = new Date();
+            date.setMonth(month - 1, day);
+            return formatApiDate(date);
+        }
+    }
+
+    const parsedDate = new Date(value);
+    return Number.isNaN(parsedDate.getTime()) ? formatApiDate(new Date()) : formatApiDate(parsedDate);
+};
+
+const getDoctorProvNum = (doctor) => (
+    doctor?.provNum ??
+    doctor?.ProvNum ??
+    doctor?.providerNum ??
+    doctor?.ProviderNum ??
+    null
+);
 
 /**
  * TimeSlotModal - Zocdoc-style detailed availability selector
@@ -19,35 +86,95 @@ export default function TimeSlotModal() {
 
     const dateRefs = useRef({});
 
-    // Extended mock data for the modal to show "More availability"
-    // In a real app, this would come from an API
-    const availabilityData = [
-        {
-            day: 'Өнөөдөр, 2-р сарын 5',
-            slots: ['8:00', '8:30', '9:00', '9:30', '10:00', '10:30', '11:00', '11:30', '12:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00']
-        },
-        {
-            day: 'Даваа, 2-р сарын 6',
-            slots: ['8:00', '8:30', '9:00', '9:30', '10:00', '10:30', '11:00', '11:30', '13:00', '13:30', '14:00', '14:30', '15:00'],
-        },
-        {
-            day: 'Даваа, 2-р сарын 16',
-            slots: ['8:00', '8:30', '9:00', '9:30', '10:00', '10:30', '11:00', '11:30', '13:00', '13:30', '14:00', '14:30', '15:00']
-        },
-        {
-            day: 'Мягмар, 2-р сарын 17',
-            slots: ['9:00', '9:30', '10:00', '10:30', '11:00', '11:30', '12:00', '13:00', '13:30', '14:00', '14:30', '15:00']
-        },
-        {
-            day: 'Лхагва, 2-р сарын 18',
-            slots: ['8:00', '8:30', '9:00', '9:30', '10:00', '10:30', '11:00', '11:30', '12:00', '14:00', '14:30', '15:00']
-        },
-        {
-            day: 'Пүрэв, 2-р сарын 19 - Ням, 2-р сарын 22',
-            slots: [],
-            noAppts: true
+    const [availabilityData, setAvailabilityData] = useState([]);
+    const [isLoading, setIsLoading] = useState(false);
+    const [availabilityQueryKey, setAvailabilityQueryKey] = useState('');
+    const selectedDate = normalizeSelectedDate(initialScrollDate);
+    const doctorProvNum = getDoctorProvNum(selectedDoctor);
+    const activeAvailabilityKey = isTimeSlotModalOpen && selectedDoctor
+        ? `${doctorProvNum || ''}:${selectedDate}`
+        : '';
+    const isFreshAvailability = availabilityQueryKey === activeAvailabilityKey;
+
+    useEffect(() => {
+        if (!isTimeSlotModalOpen || !selectedDoctor) {
+            setAvailabilityData([]);
+            setIsLoading(false);
+            setAvailabilityQueryKey('');
+            return;
         }
-    ];
+
+        const controller = new AbortController();
+
+        if (!doctorProvNum) {
+            setAvailabilityData([]);
+            setAvailabilityQueryKey(activeAvailabilityKey);
+            setIsLoading(false);
+            return () => controller.abort();
+        }
+
+        const fetchAvailability = async () => {
+            setAvailabilityData([]);
+            setAvailabilityQueryKey('');
+            setIsLoading(true);
+            try {
+                const freeTimeDays = await getDoctorFreeTimeSlots({
+                    doctor: selectedDoctor,
+                    doctorProvNum,
+                    startDate: selectedDate,
+                    endDate: selectedDate,
+                    slotDuration: 30,
+                    signal: controller.signal,
+                });
+
+                const weekDays = ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'];
+                
+                const newAvailabilityData = [];
+                
+                for (let i = 0; i < freeTimeDays.length; i++) {
+                    const freeDay = freeTimeDays[i];
+                    const d = new Date(`${freeDay.date}T00:00:00`);
+                    const today = new Date();
+                    const tomorrow = new Date(today);
+                    tomorrow.setDate(today.getDate() + 1);
+                    
+                    const dateStr = freeDay.date;
+                    const isToday = dateStr === formatApiDate(today);
+                    const isTomorrow = dateStr === formatApiDate(tomorrow);
+                    
+                    let dayLabel = weekDays[d.getDay()];
+                    if (isToday) dayLabel = 'Өнөөдөр';
+                    else if (isTomorrow) dayLabel = 'Маргааш';
+                    
+                    const month = d.getMonth() + 1;
+                    const dayOfMonth = d.getDate();
+                    
+                    const dayHeader = `${dayLabel}, ${month}-р сарын ${dayOfMonth}`;
+
+                    newAvailabilityData.push({
+                        day: dayHeader,
+                        fullDate: dateStr,
+                        slots: freeDay.slots,
+                        noAppts: freeDay.availableCount === 0
+                    });
+                }
+
+                setAvailabilityData(newAvailabilityData);
+                setAvailabilityQueryKey(activeAvailabilityKey);
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                setAvailabilityData([]);
+                setAvailabilityQueryKey(activeAvailabilityKey);
+            } finally {
+                if (!controller.signal.aborted) {
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        fetchAvailability();
+        return () => controller.abort();
+    }, [isTimeSlotModalOpen, selectedDoctor, selectedDate, doctorProvNum, activeAvailabilityKey]);
 
     const categorizeSlots = (slots) => {
         const groups = { morning: [], afternoon: [], evening: [] };
@@ -73,7 +200,7 @@ export default function TimeSlotModal() {
 
     // Effect to handle initial scroll when modal opens from DoctorSelector
     useEffect(() => {
-        if (isTimeSlotModalOpen && initialScrollDate) {
+        if (isTimeSlotModalOpen && initialScrollDate && isFreshAvailability && availabilityData.length > 0) {
             const timer = setTimeout(() => {
                 const dateNum = initialScrollDate.match(/\d+/)?.[0];
                 if (dateNum) {
@@ -82,18 +209,21 @@ export default function TimeSlotModal() {
                         scrollToDate(targetSection.day);
                     }
                 }
-            }, 300); // Slightly longer for the modal animation to settle
+            }, 100); // Slightly longer for the modal animation to settle
             return () => clearTimeout(timer);
         }
-    }, [isTimeSlotModalOpen, initialScrollDate]);
+    }, [isTimeSlotModalOpen, initialScrollDate, availabilityData, isFreshAvailability]);
 
     if (!selectedDoctor) return null;
+
+    const visibleAvailabilityData = isFreshAvailability ? availabilityData : [];
+    const showAvailabilityLoading = isLoading || (isTimeSlotModalOpen && !isFreshAvailability);
 
     return (
         <AnimatePresence>
             {isTimeSlotModalOpen && (
                 <div className="fixed inset-0 z-[9999]">
-                    <motion.div
+                    <Motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
@@ -101,7 +231,7 @@ export default function TimeSlotModal() {
                         className="absolute inset-0 bg-black/60 backdrop-blur-[3px]"
                     />
 
-                    <motion.div
+                    <Motion.div
                         initial={{ y: "100%" }}
                         animate={{ y: 0 }}
                         exit={{ y: "100%" }}
@@ -122,7 +252,7 @@ export default function TimeSlotModal() {
                         {/* Horizontal Date Navigation */}
                         <div className="sticky top-0 bg-white border-b border-gray-100 z-30 px-2 py-2">
                             <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                                {availabilityData.map((section, idx) => {
+                                {visibleAvailabilityData.map((section, idx) => {
                                     // Extract short date label (e.g., "2-5", "2-6", "2-19~22")
                                     const monthMatch = section.day.match(/(\d+)-р сарын (\d+)/);
                                     let shortLabel = monthMatch
@@ -158,8 +288,21 @@ export default function TimeSlotModal() {
                         {/* Scrollable Content */}
                         <div className="flex-1 overflow-y-auto no-scrollbar scroll-smooth">
                             <div className="max-w-2xl mx-auto py-4 px-0">
-                                <div className="space-y-6">
-                                    {availabilityData.map((section, idx) => {
+                                {showAvailabilityLoading ? (
+                                    <div className="flex flex-col items-center justify-center py-20 text-gray-400">
+                                        <FiLoader className="w-8 h-8 animate-spin mb-4 text-gray-900" />
+                                        <p className="text-sm font-medium">Сул цагуудыг шалгаж байна...</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-6">
+                                    {visibleAvailabilityData.length === 0 && (
+                                        <div className="px-4 sm:px-8">
+                                            <div className="py-8 border border-dashed border-gray-100 rounded-3xl bg-gray-50/20 flex flex-col items-center justify-center opacity-70">
+                                                <p className="text-[14px] text-gray-400 font-medium italic">Сул цаг олдсонгүй</p>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {visibleAvailabilityData.map((section, idx) => {
                                         const groups = categorizeSlots(section.slots);
 
                                         return (
@@ -189,7 +332,7 @@ export default function TimeSlotModal() {
                                                                 </div>
                                                                 <div className="grid grid-cols-4 gap-1.5">
                                                                     {groups.morning.map((time, sIdx) => (
-                                                                        <TimeButton key={sIdx} time={time} day={section.day} isSelected={selectedTimeSlot?.time === time && selectedTimeSlot?.date === section.day} selectTimeSlot={selectTimeSlot} openBookingDetails={openBookingDetails} />
+                                                                        <TimeButton key={sIdx} time={time} day={section.day} apiDate={section.fullDate} isSelected={selectedTimeSlot?.time === time && selectedTimeSlot?.apiDate === section.fullDate} selectTimeSlot={selectTimeSlot} openBookingDetails={openBookingDetails} />
                                                                     ))}
                                                                 </div>
                                                             </div>
@@ -202,7 +345,7 @@ export default function TimeSlotModal() {
                                                                 </div>
                                                                 <div className="grid grid-cols-4 gap-1.5">
                                                                     {groups.afternoon.map((time, sIdx) => (
-                                                                        <TimeButton key={sIdx} time={time} day={section.day} isSelected={selectedTimeSlot?.time === time && selectedTimeSlot?.date === section.day} selectTimeSlot={selectTimeSlot} openBookingDetails={openBookingDetails} />
+                                                                        <TimeButton key={sIdx} time={time} day={section.day} apiDate={section.fullDate} isSelected={selectedTimeSlot?.time === time && selectedTimeSlot?.apiDate === section.fullDate} selectTimeSlot={selectTimeSlot} openBookingDetails={openBookingDetails} />
                                                                     ))}
                                                                 </div>
                                                             </div>
@@ -215,7 +358,7 @@ export default function TimeSlotModal() {
                                                                 </div>
                                                                 <div className="grid grid-cols-4 gap-1.5">
                                                                     {groups.evening.map((time, sIdx) => (
-                                                                        <TimeButton key={sIdx} time={time} day={section.day} isSelected={selectedTimeSlot?.time === time && selectedTimeSlot?.date === section.day} selectTimeSlot={selectTimeSlot} openBookingDetails={openBookingDetails} />
+                                                                        <TimeButton key={sIdx} time={time} day={section.day} apiDate={section.fullDate} isSelected={selectedTimeSlot?.time === time && selectedTimeSlot?.apiDate === section.fullDate} selectTimeSlot={selectTimeSlot} openBookingDetails={openBookingDetails} />
                                                                     ))}
                                                                 </div>
                                                             </div>
@@ -225,21 +368,22 @@ export default function TimeSlotModal() {
                                             </div>
                                         );
                                     })}
-                                </div>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="h-24" />
                         </div>
-                    </motion.div>
+                    </Motion.div>
                 </div>
             )}
         </AnimatePresence>
     );
 }
 
-function TimeButton({ time, day, isSelected, selectTimeSlot, openBookingDetails }) {
+function TimeButton({ time, day, apiDate, isSelected, selectTimeSlot, openBookingDetails }) {
     const handleClick = () => {
-        selectTimeSlot({ time, date: day });
+        selectTimeSlot({ time, date: day, apiDate });
         openBookingDetails();
     };
 
